@@ -1,4 +1,6 @@
-
+window.addEventListener('error',e=>{
+  alert('Nesco error: '+e.message+' | Line: '+e.lineno);
+});
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const KEY='nesco-data-v1';
 let data={tasks:[],notes:[],theme:'dark',xp:0};

@@ -1,233 +1,505 @@
-window.addEventListener('error',e=>{
-  alert('Nesco error: '+e.message+' | Line: '+e.lineno);
-});
-const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const KEY='nesco-data-v1';
-let data={tasks:[],notes:[],theme:'dark',xp:0};
-try{data={...data,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){}
-if(!Array.isArray(data.tasks))data.tasks=[];
-if(!Array.isArray(data.notes))data.notes=[];
-data.xp=Math.max(0,Number(data.xp)||0);
-let filter='all',timerTotal=1500,timerLeft=1500,timerId=null;
 
-const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){toast('Storage is full. Export your data.')}};
+(() => {
+  'use strict';
 
-function toast(msg){
-  const el=$('#toast');
-  el.textContent=msg;
-  el.classList.add('show');
-  clearTimeout(toast.t);
-  toast.t=setTimeout(()=>el.classList.remove('show'),2100);
-}
+  const $ = (selector) => document.querySelector(selector);
+  const $$ = (selector) => [...document.querySelectorAll(selector)];
 
-function escapeHTML(s){
-  return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
+  const KEY = 'nesco-data-v1';
 
-function go(page){
-  $$('.page').forEach(p=>p.classList.toggle('active',p.id===page+'Page'));
-  $$('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
-  window.scrollTo(0,0);
-  if(page==='tasks')renderTasks();
-  if(page==='notes')renderNotes();
-}
+  // LOAD SAVED DATA
+  let data = {
+    tasks: [],
+    notes: [],
+    theme: 'dark',
+    xp: 0
+  };
 
-$$('.nav-item').forEach(b=>b.addEventListener('click',()=>go(b.dataset.page)));
-$$('[data-go]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.go)));
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+    data = { ...data, ...saved };
+  } catch (error) {
+    console.error('Could not load saved data:', error);
+  }
 
-function renderXP(){
-  const xp=Number(data.xp)||0;
-  const level=Math.floor(xp/100)+1;
-  const progress=xp%100;
-  $('#xpTotal').textContent=xp+' XP';
-  $('#xpLevel').textContent='Level '+level;
-  $('#xpProgress').textContent=progress+' / 100 XP';
-  $('#xpBar').style.width=progress+'%';
-}
+  if (!Array.isArray(data.tasks)) data.tasks = [];
+  if (!Array.isArray(data.notes)) data.notes = [];
+  data.xp = Math.max(0, Number(data.xp) || 0);
 
-function render(){
-  const total=data.tasks.length;
-  const done=data.tasks.filter(t=>t.done).length;
-  const pct=total?Math.round(done/total*100):0;
-  $('#progressText').innerHTML=pct+'% <small>completed</small>';
-  $('#progressNumber').textContent=pct+'%';
-  $('#progressBar').style.width=pct+'%';
-  $('#progressRing').style.background=`conic-gradient(var(--accent) ${pct*3.6}deg,#3b394b 0deg)`;
-  $('#doneCount').textContent=done;
-  $('#leftCount').textContent=total-done;
-  $('#noteCount').textContent=data.notes.length;
-  $('#todayLabel').textContent=new Intl.DateTimeFormat(undefined,{weekday:'long',month:'long',day:'numeric'}).format(new Date()).toUpperCase();
-renderHomeTasks();
-renderTasks();
-renderNotes();
-renderXP();
-}
+  let filter = 'all';
+  let timerTotal = 1500;
+  let timerLeft = 1500;
+  let timerId = null;
+  let toastTimeout = null;
 
-function taskHTML(t){
-  return `<div class="task-row ${t.done?'done':''}"><button class="task-check" data-toggle="${t.id}" aria-label="Toggle task"></button><span class="task-name">${escapeHTML(t.text)}</span><button class="delete-btn" data-delete-task="${t.id}" aria-label="Delete task">×</button></div>`;
-}
+  // SAVE DATA
+  function save() {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(data));
+    } catch (error) {
+      console.error('Save failed:', error);
+      toast('Storage full. Export your data.');
+    }
+  }
 
-function renderHomeTasks(){
-  const list=data.tasks.filter(t=>!t.done).slice(0,3);
-  $('#homeTasks').innerHTML=list.length?list.map(taskHTML).join(''):'<div class="empty">Nothing on your list. Add a task and start small.</div>';
-  wireTaskButtons();
-}
+  // TOAST
+  function toast(message) {
+    const el = $('#toast');
+    if (!el) return;
 
-function renderTasks(){
-  const arr=data.tasks.filter(t=>filter==='all'||(filter==='done'?t.done:!t.done));
-  $('#taskList').innerHTML=arr.length?arr.map(taskHTML).join(''):'<div class="empty">No tasks here yet. Add one above.</div>';
-  wireTaskButtons();
-}
+    el.textContent = message;
+    el.classList.add('show');
 
-function wireTaskButtons(){
-  $$('[data-toggle]').forEach(b=>b.onclick=()=>{
-    const t=data.tasks.find(x=>x.id==b.dataset.toggle);
-    if(!t)return;
-    if(!t.done){
-      t.done=true;
-      if(!t.xpAwarded){
-        data.xp=(Number(data.xp)||0)+10;
-        t.xpAwarded=true;
+    clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => {
+      el.classList.remove('show');
+    }, 2100);
+  }
+
+  // SAFE HTML TEXT
+  function escapeHTML(value) {
+    return String(value).replace(/[&<>"']/g, char => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    })[char]);
+  }
+
+  // NAVIGATION
+  function go(page) {
+    $$('.page').forEach(element => {
+      element.classList.toggle(
+        'active',
+        element.id === page + 'Page'
+      );
+    });
+
+    $$('.nav-item').forEach(button => {
+      button.classList.toggle(
+        'active',
+        button.dataset.page === page
+      );
+    });
+
+    window.scrollTo(0, 0);
+
+    if (page === 'tasks') renderTasks();
+    if (page === 'notes') renderNotes();
+  }
+
+  // XP SYSTEM
+  function renderXP() {
+    const xp = Number(data.xp) || 0;
+    const level = Math.floor(xp / 100) + 1;
+    const progress = xp % 100;
+
+    $('#xpTotal').textContent = xp + ' XP';
+    $('#xpLevel').textContent = 'Level ' + level;
+    $('#xpProgress').textContent = progress + ' / 100 XP';
+    $('#xpBar').style.width = progress + '%';
+  }
+
+  // TASK HTML
+  function taskHTML(task) {
+    return `
+      <div class="task-row ${task.done ? 'done' : ''}">
+        <button
+          class="task-check"
+          data-toggle="${escapeHTML(task.id)}"
+          aria-label="Toggle task">
+        </button>
+
+        <span class="task-name">
+          ${escapeHTML(task.text)}
+        </span>
+
+        <button
+          class="delete-btn"
+          data-delete-task="${escapeHTML(task.id)}"
+          aria-label="Delete task">×</button>
+      </div>
+    `;
+  }
+
+  // HOME TASKS
+  function renderHomeTasks() {
+    const list = data.tasks
+      .filter(task => !task.done)
+      .slice(0, 3);
+
+    $('#homeTasks').innerHTML = list.length
+      ? list.map(taskHTML).join('')
+      : '<div class="empty">Nothing on your list. Add a task and start small.</div>';
+  }
+
+  // ALL TASKS
+  function renderTasks() {
+    const list = data.tasks.filter(task => {
+      if (filter === 'done') return task.done;
+      if (filter === 'active') return !task.done;
+      return true;
+    });
+
+    $('#taskList').innerHTML = list.length
+      ? list.map(taskHTML).join('')
+      : '<div class="empty">No tasks here yet. Add one above.</div>';
+  }
+
+  // NOTES
+  function renderNotes() {
+    $('#notesTotal').textContent = data.notes.length + ' saved';
+
+    $('#notesList').innerHTML = data.notes.length
+      ? data.notes.map(note => `
+          <article class="note-card">
+            <h3>${escapeHTML(note.title)}</h3>
+            <p>${escapeHTML(note.body)}</p>
+            <button
+              class="delete-btn"
+              data-delete-note="${escapeHTML(note.id)}"
+              aria-label="Delete note">×</button>
+          </article>
+        `).join('')
+      : '<div class="empty" style="grid-column:1/-1">Your notes will live here.</div>';
+  }
+
+  // HOME PROGRESS
+  function render() {
+    const total = data.tasks.length;
+    const done = data.tasks.filter(task => task.done).length;
+    const percentage = total
+      ? Math.round(done / total * 100)
+      : 0;
+
+    $('#progressText').innerHTML =
+      percentage + '% <small>completed</small>';
+
+    $('#progressNumber').textContent = percentage + '%';
+    $('#progressBar').style.width = percentage + '%';
+
+    $('#progressRing').style.background =
+      `conic-gradient(var(--accent) ${percentage * 3.6}deg,#3b394b 0deg)`;
+
+    $('#doneCount').textContent = done;
+    $('#leftCount').textContent = total - done;
+    $('#noteCount').textContent = data.notes.length;
+
+    $('#todayLabel').textContent =
+      new Intl.DateTimeFormat(undefined, {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric'
+      }).format(new Date()).toUpperCase();
+
+    renderHomeTasks();
+    renderTasks();
+    renderNotes();
+    renderXP();
+  }
+
+  // TASK FORM
+  $('#taskForm').addEventListener('submit', event => {
+    event.preventDefault();
+
+    const input = $('#taskInput');
+    const text = input.value.trim();
+
+    if (!text) return;
+
+    data.tasks.unshift({
+      id: Date.now(),
+      text,
+      done: false,
+      xpAwarded: false
+    });
+
+    input.value = '';
+
+    save();
+    render();
+    toast('Task added');
+  });
+
+  // NOTE FORM
+  $('#noteForm').addEventListener('submit', event => {
+    event.preventDefault();
+
+    const title = $('#noteTitle').value.trim();
+    const body = $('#noteBody').value.trim();
+
+    if (!title || !body) {
+      toast('Add a title and some text');
+      return;
+    }
+
+    data.notes.unshift({
+      id: Date.now(),
+      title,
+      body,
+      date: new Date().toISOString()
+    });
+
+    $('#noteTitle').value = '';
+    $('#noteBody').value = '';
+
+    save();
+    render();
+    toast('Note saved');
+  });
+
+  // CLICK HANDLERS
+  document.addEventListener('click', event => {
+    const target = event.target;
+
+    // NAVIGATION
+    const nav = target.closest('.nav-item');
+    if (nav) {
+      go(nav.dataset.page);
+      return;
+    }
+
+    const quickNav = target.closest('[data-go]');
+    if (quickNav) {
+      go(quickNav.dataset.go);
+      return;
+    }
+
+    // TASK FILTERS
+    const filterButton = target.closest('.filter');
+    if (filterButton) {
+      filter = filterButton.dataset.filter;
+
+      $$('.filter').forEach(button => {
+        button.classList.toggle(
+          'active',
+          button === filterButton
+        );
+      });
+
+      renderTasks();
+      return;
+    }
+
+    // TASK COMPLETION
+    const toggle = target.closest('[data-toggle]');
+    if (toggle) {
+      const task = data.tasks.find(
+        item => String(item.id) === toggle.dataset.toggle
+      );
+
+      if (!task) return;
+
+      task.done = !task.done;
+
+      if (task.done && !task.xpAwarded) {
+        data.xp += 10;
+        task.xpAwarded = true;
         toast('+10 XP earned!');
       }
-    }else{
-      t.done=false;
-      t.xpAwarded=false;
+
+      save();
+      render();
+      return;
     }
-    save();
-    render();
+
+    // TASK DELETION
+    const deleteTask = target.closest('[data-delete-task]');
+    if (deleteTask) {
+      data.tasks = data.tasks.filter(
+        task => String(task.id) !== deleteTask.dataset.deleteTask
+      );
+
+      save();
+      render();
+      toast('Task deleted');
+      return;
+    }
+
+    // NOTE DELETION
+    const deleteNote = target.closest('[data-delete-note]');
+    if (deleteNote) {
+      data.notes = data.notes.filter(
+        note => String(note.id) !== deleteNote.dataset.deleteNote
+      );
+
+      save();
+      render();
+      toast('Note deleted');
+      return;
+    }
+
+    // THEME
+    if (target.closest('#themeBtn, #appearanceBtn')) {
+      data.theme = data.theme === 'dark' ? 'light' : 'dark';
+      applyTheme();
+      save();
+      return;
+    }
+
+    // EXPORT
+    if (target.closest('#exportBtn')) {
+      exportData();
+      return;
+    }
+
+    // CLEAR DATA
+    if (target.closest('#clearBtn')) {
+      if (confirm(
+        'Delete all tasks and notes from this device? Your XP and theme will remain.'
+      )) {
+        data.tasks = [];
+        data.notes = [];
+
+        save();
+        render();
+        toast('Tasks and notes cleared');
+      }
+      return;
+    }
+
+    // TIMER MODES
+    const mode = target.closest('.mode');
+    if (mode) {
+      $$('.mode').forEach(button => {
+        button.classList.toggle('active', button === mode);
+      });
+
+      timerTotal = Number(mode.dataset.minutes) * 60;
+      resetTimer();
+      return;
+    }
+
+    // TIMER START / PAUSE
+    if (target.closest('#timerStart')) {
+      startTimer();
+      return;
+    }
+
+    // TIMER RESET
+    if (target.closest('#timerReset')) {
+      resetTimer();
+    }
   });
 
-  $$('[data-delete-task]').forEach(b=>b.onclick=()=>{
-    data.tasks=data.tasks.filter(x=>x.id!=b.dataset.deleteTask);
-    save();
-    render();
-    toast('Task deleted');
-  });
-}
-
-$('#taskForm').addEventListener('submit',e=>{
-  e.preventDefault();
-  const text=$('#taskInput').value.trim();
-  if(!text)return;
-  data.tasks.unshift({id:Date.now(),text,done:false});
-  $('#taskInput').value='';
-  save();
-  render();
-  toast('Task added');
-});
-
-$$('.filter').forEach(b=>b.onclick=()=>{
-  filter=b.dataset.filter;
-  $$('.filter').forEach(x=>x.classList.toggle('active',x===b));
-  renderTasks();
-});
-
-$('#noteForm').addEventListener('submit',e=>{
-  e.preventDefault();
-  const title=$('#noteTitle').value.trim();
-  const body=$('#noteBody').value.trim();
-  if(!title||!body){toast('Add a title and some text');return}
-  data.notes.unshift({id:Date.now(),title,body,date:new Date().toISOString()});
-  $('#noteTitle').value='';
-  $('#noteBody').value='';
-  save();
-  render();
-  toast('Note saved');
-});
-
-function renderNotes(){
-  $('#notesTotal').textContent=data.notes.length+' saved';
-  $('#notesList').innerHTML=data.notes.length?data.notes.map(n=>`<article class="note-card"><h3>${escapeHTML(n.title)}</h3><p>${escapeHTML(n.body)}</p><button class="delete-btn" data-delete-note="${n.id}" aria-label="Delete note">×</button></article>`).join(''):'<div class="empty" style="grid-column:1/-1">Your notes will live here.</div>';
-  $$('[data-delete-note]').forEach(b=>b.onclick=()=>{
-    data.notes=data.notes.filter(n=>n.id!=b.dataset.deleteNote);
-    save();
-    render();
-    toast('Note deleted');
-  });
-}
-
-function setTheme(){
-  document.body.classList.toggle('light',data.theme==='light');
-  save();
-}
-
-$('#themeBtn').onclick=$('#appearanceBtn').onclick=()=>{
-  data.theme=data.theme==='dark'?'light':'dark';
-  setTheme();
-};
-
-$('#exportBtn').onclick=()=>{
-  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement('a');
-  a.href=url;
-  a.download='nesco-backup.json';
-  a.click();
-  URL.revokeObjectURL(url);
-  toast('Backup downloaded');
-};
-
-$('#clearBtn').onclick=()=>{
-  if(confirm('Delete all Nesco tasks and notes from this device? This cannot be undone.')){
-    data.tasks=[];
-    data.notes=[];
-    save();
-    render();
-    toast('Local data cleared');
+  // THEME
+  function applyTheme() {
+    document.body.classList.toggle(
+      'light',
+      data.theme === 'light'
+    );
   }
-};
 
-function showTimer(){
-  const m=Math.floor(timerLeft/60),s=timerLeft%60;
-  $('#timerDisplay').textContent=String(m).padStart(2,'0')+':'+String(s).padStart(2,'0');
-  const progress=timerTotal?timerLeft/timerTotal:1;
-  $('#timerCircle').style.strokeDashoffset=603*(1-progress);
-}
+  // EXPORT
+  function exportData() {
+    try {
+      const blob = new Blob(
+        [JSON.stringify(data, null, 2)],
+        { type: 'application/json' }
+      );
 
-function stopTimer(){
-  clearInterval(timerId);
-  timerId=null;
-  $('#timerStart').textContent='Resume';
-}
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
 
-function resetTimer(){
-  stopTimer();
-  timerLeft=timerTotal;
-  $('#timerStart').textContent='Start focus';
-  $('#timerStatus').textContent='READY WHEN YOU ARE';
-  showTimer();
-}
+      link.href = url;
+      link.download = 'nesco-backup.json';
 
-$$('.mode').forEach(b=>b.onclick=()=>{
-  $$('.mode').forEach(x=>x.classList.toggle('active',x===b));
-  timerTotal=Number(b.dataset.minutes)*60;
-  resetTimer();
-});
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
 
-$('#timerStart').onclick=()=>{
-  if(timerId){stopTimer();return}
-  $('#timerStart').textContent='Pause';
-  $('#timerStatus').textContent='STAY IN THE MOMENT';
-  timerId=setInterval(()=>{
-    timerLeft--;
-    showTimer();
-    if(timerLeft<=0){
-      stopTimer();
-      $('#timerStatus').textContent='SESSION COMPLETE';
-      $('#timerStart').textContent='Start again';
-      if(navigator.vibrate)navigator.vibrate([150,80,150]);
-      toast('Focus session complete!');
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      toast('Backup downloaded');
+    } catch (error) {
+      console.error('Export failed:', error);
+      toast('Could not export data');
     }
-  },1000);
-};
+  }
 
-$('#timerReset').onclick=resetTimer;
+  // FOCUS TIMER
+  function showTimer() {
+    const minutes = Math.floor(timerLeft / 60);
+    const seconds = timerLeft % 60;
 
-setTheme();
-render();
-showTimer();
+    $('#timerDisplay').textContent =
+      String(minutes).padStart(2, '0') + ':' +
+      String(seconds).padStart(2, '0');
 
-if('serviceWorker' in navigator&&location.protocol.startsWith('http')){
-  window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
-}
+    const progress = timerTotal
+      ? timerLeft / timerTotal
+      : 1;
+
+    $('#timerCircle').style.strokeDashoffset =
+      603 * (1 - progress);
+  }
+
+  function stopTimer() {
+    clearInterval(timerId);
+    timerId = null;
+    $('#timerStart').textContent = 'Resume';
+  }
+
+  function resetTimer() {
+    stopTimer();
+
+    timerLeft = timerTotal;
+
+    $('#timerStart').textContent = 'Start focus';
+    $('#timerStatus').textContent = 'READY WHEN YOU ARE';
+
+    showTimer();
+  }
+
+  function startTimer() {
+    if (timerId) {
+      stopTimer();
+      return;
+    }
+
+    if (timerLeft <= 0) {
+      timerLeft = timerTotal;
+    }
+
+    $('#timerStart').textContent = 'Pause';
+    $('#timerStatus').textContent = 'STAY IN THE MOMENT';
+
+    timerId = setInterval(() => {
+      timerLeft--;
+      showTimer();
+
+      if (timerLeft <= 0) {
+        stopTimer();
+
+        $('#timerStatus').textContent = 'SESSION COMPLETE';
+        $('#timerStart').textContent = 'Start again';
+
+        if (navigator.vibrate) {
+          navigator.vibrate([150, 80, 150]);
+        }
+
+        toast('Focus session complete!');
+      }
+    }, 1000);
+  }
+
+  // INITIALIZE APP
+  applyTheme();
+  render();
+  showTimer();
+
+  // OFFLINE SERVICE WORKER
+  if ('serviceWorker' in navigator &&
+      location.protocol.startsWith('http')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker
+        .register('./sw.js')
+        .catch(error => {
+          console.error('Service worker registration failed:', error);
+        });
+    });
+  }
+
+})();
+      

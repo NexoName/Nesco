@@ -57,10 +57,10 @@ function render(){
   $('#leftCount').textContent=total-done;
   $('#noteCount').textContent=data.notes.length;
   $('#todayLabel').textContent=new Intl.DateTimeFormat(undefined,{weekday:'long',month:'long',day:'numeric'}).format(new Date()).toUpperCase();
-  renderHomeTasks();
-  renderTasks();
-  renderNotes();
-  renderXP();
+renderHomeTasks();
+renderTasks();
+renderNotes();
+renderXP();
 }
 
 function taskHTML(t){

@@ -18,8 +18,34 @@ function renderXP(){
   $('#xpLevel').textContent='Level '+level;
   $('#xpProgress').textContent=progress+' / 100 XP';
   $('#xpBar').style.width=progress+'%';
-    }function render(){const total=data.tasks.length,done=data.tasks.filter(t=>t.done).length,pct=total?Math.round(done/total*100):0;$('#progressText').innerHTML=pct+'% <small>completed</small>';$('#progressNumber').textContent=pct+'%';$('#progressBar').style.width=pct+'%';$('#progressRing').style.background=`conic-gradient(var(--accent) ${pct*3.6}deg,#3b394b 0deg)`;$('#doneCount').textContent=done;$('#leftCount').textContent=total-done;$('#noteCount').textContent=data.notes.length;$('#todayLabel').textContent=new Intl.DateTimeFormat(undefined,{weekday:'long',month:'long',day:'numeric'}).format(new Date()).toUpperCase()renderHomeTasks();renderTasks();renderNotes();renderXP()}
-function taskHTML(t){return `<div class="task-row ${t.done?'done':''}"><button class="task-check" data-toggle="${t.id}" aria-label="Toggle task"></button><span class="task-name">${escapeHTML(t.text)}</span><button class="delete-btn" data-delete-task="${t.id}" aria-label="Delete task">×</button></div>`}
+    
+function render(){
+  const total=data.tasks.length;
+  const done=data.tasks.filter(t=>t.done).length;
+  const pct=total?Math.round(done/total*100):0;
+
+  $('#progressText').innerHTML=pct+'% <small>completed</small>';
+  $('#progressNumber').textContent=pct+'%';
+  $('#progressBar').style.width=pct+'%';
+  $('#progressRing').style.background=`conic-gradient(var(--accent) ${pct*3.6}deg,#3b394b 0deg)`;
+  $('#doneCount').textContent=done;
+  $('#leftCount').textContent=total-done;
+  $('#noteCount').textContent=data.notes.length;
+
+  $('#todayLabel').textContent=
+    new Intl.DateTimeFormat(undefined,{
+      weekday:'long',
+      month:'long',
+      day:'numeric'
+    }).format(new Date()).toUpperCase();
+
+  renderHomeTasks();
+  renderTasks();
+  renderNotes();
+  renderXP();
+}
+  
+  function taskHTML(t){return `<div class="task-row ${t.done?'done':''}"><button class="task-check" data-toggle="${t.id}" aria-label="Toggle task"></button><span class="task-name">${escapeHTML(t.text)}</span><button class="delete-btn" data-delete-task="${t.id}" aria-label="Delete task">×</button></div>`}
 function renderHomeTasks(){const list=data.tasks.filter(t=>!t.done).slice(0,3);$('#homeTasks').innerHTML=list.length?list.map(taskHTML).join(''):'<div class="empty">Nothing on your list. Add a task and start small.</div>';wireTaskButtons()}
 function renderTasks(){let arr=data.tasks.filter(t=>filter==='all'||(filter==='done'?t.done:!t.done));$('#taskList').innerHTML=arr.length?arr.map(taskHTML).join(''):'<div class="empty">No tasks here yet. Add one above.</div>';wireTaskButtons()}
 function wireTaskButtons(){

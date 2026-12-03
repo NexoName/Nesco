@@ -1,7 +1,7 @@
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const KEY='nesco-data-v1';
-let data={tasks:[],notes:[],theme:'dark'};
-try{data={...data,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){}
+let data={tasks:[],notes:[],theme:'dark',xp:0};
+try{data={...data,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch(e){}data.xp=Math.max(0,Number(data.xp)||0);
 let filter='all',timerTotal=1500,timerLeft=1500,timerId=null;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){toast('Storage is full. Export your data.')}};
 function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2100)}
@@ -9,11 +9,51 @@ function escapeHTML(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':
 function go(page){$$('.page').forEach(p=>p.classList.toggle('active',p.id===page+'Page'));$$('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));window.scrollTo(0,0);if(page==='tasks')renderTasks();if(page==='notes')renderNotes()}
 $$('.nav-item').forEach(b=>b.addEventListener('click',()=>go(b.dataset.page)));
 $$('[data-go]').forEach(b=>b.addEventListener('click',()=>go(b.dataset.go)));
-function render(){const total=data.tasks.length,done=data.tasks.filter(t=>t.done).length,pct=total?Math.round(done/total*100):0;$('#progressText').innerHTML=pct+'% <small>completed</small>';$('#progressNumber').textContent=pct+'%';$('#progressBar').style.width=pct+'%';$('#progressRing').style.background=`conic-gradient(var(--accent) ${pct*3.6}deg,#3b394b 0deg)`;$('#doneCount').textContent=done;$('#leftCount').textContent=total-done;$('#noteCount').textContent=data.notes.length;$('#todayLabel').textContent=new Intl.DateTimeFormat(undefined,{weekday:'long',month:'long',day:'numeric'}).format(new Date()).toUpperCase();renderHomeTasks();renderTasks();renderNotes()}
+function renderXP(){
+  const xp=Number(data.xp)||0;
+  const level=Math.floor(xp/100)+1;
+  const progress=xp%100;
+
+  $('#xpTotal').textContent=xp+' XP';
+  $('#xpLevel').textContent='Level '+level;
+  $('#xpProgress').textContent=progress+' / 100 XP';
+  $('#xpBar').style.width=progress+'%';
+    }function render(){const total=data.tasks.length,done=data.tasks.filter(t=>t.done).length,pct=total?Math.round(done/total*100):0;$('#progressText').innerHTML=pct+'% <small>completed</small>';$('#progressNumber').textContent=pct+'%';$('#progressBar').style.width=pct+'%';$('#progressRing').style.background=`conic-gradient(var(--accent) ${pct*3.6}deg,#3b394b 0deg)`;$('#doneCount').textContent=done;$('#leftCount').textContent=total-done;$('#noteCount').textContent=data.notes.length;$('#todayLabel').textContent=new Intl.DateTimeFormat(undefined,{weekday:'long',month:'long',day:'numeric'}).format(new Date()).toUpperCase()renderHomeTasks();renderTasks();renderNotes();renderXP()}
 function taskHTML(t){return `<div class="task-row ${t.done?'done':''}"><button class="task-check" data-toggle="${t.id}" aria-label="Toggle task"></button><span class="task-name">${escapeHTML(t.text)}</span><button class="delete-btn" data-delete-task="${t.id}" aria-label="Delete task">×</button></div>`}
 function renderHomeTasks(){const list=data.tasks.filter(t=>!t.done).slice(0,3);$('#homeTasks').innerHTML=list.length?list.map(taskHTML).join(''):'<div class="empty">Nothing on your list. Add a task and start small.</div>';wireTaskButtons()}
 function renderTasks(){let arr=data.tasks.filter(t=>filter==='all'||(filter==='done'?t.done:!t.done));$('#taskList').innerHTML=arr.length?arr.map(taskHTML).join(''):'<div class="empty">No tasks here yet. Add one above.</div>';wireTaskButtons()}
-function wireTaskButtons(){$$('[data-toggle]').forEach(b=>b.onclick=()=>{const t=data.tasks.find(x=>x.id==b.dataset.toggle);if(t)t.done=!t.done;save();render()});$$('[data-delete-task]').forEach(b=>b.onclick=()=>{data.tasks=data.tasks.filter(x=>x.id!=b.dataset.deleteTask);save();render();toast('Task deleted')})}
+function wireTaskButtons(){
+  $$('[data-toggle]').forEach(b=>b.onclick=()=>{
+    const t=data.tasks.find(x=>x.id==b.dataset.toggle);
+
+    if(t){
+      if(!t.done){
+        t.done=true;
+
+        if(!t.xpAwarded){
+          data.xp=(Number(data.xp)||0)+10;
+          t.xpAwarded=true;
+          toast('+10 XP earned!');
+        }
+      }else{
+        t.done=false;
+        t.xpAwarded=false;
+      }
+
+      save();
+      render();
+    }
+  });
+
+  $$('[data-delete-task]').forEach(b=>b.onclick=()=>{
+    data.tasks=data.tasks.filter(
+      x=>x.id!=b.dataset.deleteTask
+    );
+    save();
+    render();
+    toast('Task deleted');
+  });
+}
 $('#taskForm').addEventListener('submit',e=>{e.preventDefault();const text=$('#taskInput').value.trim();if(!text)return;data.tasks.unshift({id:Date.now(),text,done:false});$('#taskInput').value='';save();render();toast('Task added')});
 $$('.filter').forEach(b=>b.onclick=()=>{filter=b.dataset.filter;$$('.filter').forEach(x=>x.classList.toggle('active',x===b));renderTasks()});
 $('#noteForm').addEventListener('submit',e=>{e.preventDefault();const title=$('#noteTitle').value.trim(),body=$('#noteBody').value.trim();if(!title||!body){toast('Add a title and some text');return}data.notes.unshift({id:Date.now(),title,body,date:new Date().toISOString()});$('#noteTitle').value='';$('#noteBody').value='';save();render();toast('Note saved')});

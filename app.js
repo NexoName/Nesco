@@ -37,7 +37,8 @@ function render(){
       weekday:'long',
       month:'long',
       day:'numeric'
-    }).format(new Date()).toUpperCase();renderHomeTasks();renderTasks();renderNotes();renderXP();}
+    })
+    .format(new Date()).toUpperCase();renderHomeTasks();renderTasks();renderNotes();renderXP();}
   
   function taskHTML(t){return `<div class="task-row ${t.done?'done':''}"><button class="task-check" data-toggle="${t.id}" aria-label="Toggle task"></button><span class="task-name">${escapeHTML(t.text)}</span><button class="delete-btn" data-delete-task="${t.id}" aria-label="Delete task">×</button></div>`}
 function renderHomeTasks(){const list=data.tasks.filter(t=>!t.done).slice(0,3);$('#homeTasks').innerHTML=list.length?list.map(taskHTML).join(''):'<div class="empty">Nothing on your list. Add a task and start small.</div>';wireTaskButtons()}
